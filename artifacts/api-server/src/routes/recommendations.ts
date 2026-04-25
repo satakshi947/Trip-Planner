@@ -3,7 +3,7 @@ import { ai } from "@workspace/integrations-gemini-ai";
 
 const router: IRouter = Router();
 
-type RecKind = "hotels" | "food" | "transport";
+type RecKind = "hotels" | "food" | "transport" | "plan" | "packing";
 
 const KIND_INSTRUCTIONS: Record<RecKind, string> = {
   hotels: `Return 6 hotels at the destination across budget tiers. JSON shape:
@@ -18,6 +18,19 @@ Use real, recognizable local restaurants or famous local dishes. Mix cheap eats 
   transport: `Return 6 transport options to reach the destination plus local transport tips. JSON shape:
 { "items": [ { "mode": "bus" | "train" | "flight" | "taxi", "from": string, "to": string, "fare": number, "duration": string, "notes": string } ] }
 "from" should be a major nearby hub city (or major Indian metro if the destination is in India). Include at least one of each mode where realistic. Fares in the requested currency.`,
+
+  plan: `Return 5-6 suggested activities / places to visit for a single day at the destination. JSON shape:
+{ "items": [ { "name": string, "time": string, "activity": string, "expectedExpense": number, "category": string } ] }
+"time" should be a clock time like "9:00 AM" or "2:30 PM" arranged morning to evening.
+"category" should be one of: sightseeing, food, transport, shopping, leisure, adventure.
+"expectedExpense" is per person in the requested currency (0 if free).
+Suggest real, well-known places at the destination.`,
+
+  packing: `Return a destination-aware packing list of 18-25 items grouped into useful categories. JSON shape:
+{ "items": [ { "label": string, "category": string } ] }
+Categories should be one of: clothing, toiletries, documents, electronics, health, accessories, weather-gear.
+Include weather-appropriate and activity-appropriate items based on the destination (e.g. swimwear for beaches, warm jackets for hill stations, raincoat for monsoon spots, snow gear for snowy places, sun hat / sunscreen for hot places).
+Always include passport/ID, phone charger, basic medicines, toothbrush.`,
 };
 
 router.post("/recommendations", async (req: Request, res: Response) => {

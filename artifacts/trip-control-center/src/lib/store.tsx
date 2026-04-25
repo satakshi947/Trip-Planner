@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { Trip, DayPlan, Expense, Hotel, TransportOption, FoodPick, ExplorePoi, JournalEntry, PackingItem, AppState, ExpenseCategory } from "./types";
+import { Trip, DayPlan, Place, Expense, Hotel, TransportOption, FoodPick, ExplorePoi, JournalEntry, PackingItem, AppState, ExpenseCategory } from "./types";
 import { format, addDays } from "date-fns";
 
 const STORE_KEY = "trip-control-center:v1";
@@ -84,6 +84,11 @@ type StoreContextType = {
   toggleHotelAdded: (id: string) => void;
   toggleFoodAdded: (id: string) => void;
   toggleTransportAdded: (id: string) => void;
+  upsertDayPlan: (plan: DayPlan) => void;
+  addPlaceToDay: (tripId: string, date: string, place: Place) => void;
+  removePlaceFromDay: (tripId: string, date: string, placeId: string) => void;
+  setDayNotes: (tripId: string, date: string, notes: string) => void;
+  addPackingItems: (items: PackingItem[]) => void;
 };
 
 const StoreContext = createContext<StoreContextType | null>(null);
@@ -147,6 +152,73 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ...s, transport: s.transport.map(t => t.id === id ? { ...t, addedToTrip: !t.addedToTrip } : t)
   }));
 
+  const upsertDayPlan = (plan: DayPlan) => setState(s => {
+    const exists = s.dayPlans.some(dp => dp.tripId === plan.tripId && dp.date === plan.date);
+    return {
+      ...s,
+      dayPlans: exists
+        ? s.dayPlans.map(dp => dp.tripId === plan.tripId && dp.date === plan.date ? plan : dp)
+        : [...s.dayPlans, plan],
+    };
+  });
+
+  const addPlaceToDay = (tripId: string, date: string, place: Place) => setState(s => {
+    const existing = s.dayPlans.find(dp => dp.tripId === tripId && dp.date === date);
+    if (existing) {
+      return {
+        ...s,
+        dayPlans: s.dayPlans.map(dp =>
+          dp.tripId === tripId && dp.date === date
+            ? { ...dp, places: [...dp.places, place] }
+            : dp
+        ),
+      };
+    }
+    const newPlan: DayPlan = {
+      id: `dp-${tripId}-${date}`,
+      tripId, date,
+      places: [place],
+      notes: "",
+    };
+    return { ...s, dayPlans: [...s.dayPlans, newPlan] };
+  });
+
+  const removePlaceFromDay = (tripId: string, date: string, placeId: string) => setState(s => ({
+    ...s,
+    dayPlans: s.dayPlans.map(dp =>
+      dp.tripId === tripId && dp.date === date
+        ? { ...dp, places: dp.places.filter(p => p.id !== placeId) }
+        : dp
+    ),
+  }));
+
+  const setDayNotes = (tripId: string, date: string, notes: string) => setState(s => {
+    const existing = s.dayPlans.find(dp => dp.tripId === tripId && dp.date === date);
+    if (existing) {
+      return {
+        ...s,
+        dayPlans: s.dayPlans.map(dp =>
+          dp.tripId === tripId && dp.date === date ? { ...dp, notes } : dp
+        ),
+      };
+    }
+    return {
+      ...s,
+      dayPlans: [...s.dayPlans, { id: `dp-${tripId}-${date}`, tripId, date, places: [], notes }],
+    };
+  });
+
+  const addPackingItems = (items: PackingItem[]) => setState(s => {
+    const seen = new Set(s.packing.filter(p => items[0] && p.tripId === items[0].tripId).map(p => p.label.toLowerCase().trim()));
+    const fresh = items.filter(it => {
+      const key = it.label.toLowerCase().trim();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    return { ...s, packing: [...s.packing, ...fresh] };
+  });
+
   return (
     <StoreContext.Provider value={{
       state,
@@ -167,6 +239,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       toggleHotelAdded,
       toggleFoodAdded,
       toggleTransportAdded,
+      upsertDayPlan,
+      addPlaceToDay,
+      removePlaceFromDay,
+      setDayNotes,
+      addPackingItems,
     }}>
       {children}
     </StoreContext.Provider>

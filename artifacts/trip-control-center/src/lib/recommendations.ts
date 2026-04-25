@@ -1,4 +1,4 @@
-export type RecKind = "hotels" | "food" | "transport";
+export type RecKind = "hotels" | "food" | "transport" | "plan" | "packing";
 
 export type HotelItem = {
   name: string;
@@ -26,10 +26,25 @@ export type TransportItem = {
   notes: string;
 };
 
+export type PlanItem = {
+  name: string;
+  time: string;
+  activity: string;
+  expectedExpense: number;
+  category: string;
+};
+
+export type PackingItemRec = {
+  label: string;
+  category: string;
+};
+
 type ItemMap = {
   hotels: HotelItem;
   food: FoodItem;
   transport: TransportItem;
+  plan: PlanItem;
+  packing: PackingItemRec;
 };
 
 export async function fetchRecommendations<K extends RecKind>(
