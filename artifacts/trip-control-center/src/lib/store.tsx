@@ -78,6 +78,12 @@ type StoreContextType = {
   togglePackingItem: (id: string) => void;
   addPackingItem: (item: PackingItem) => void;
   deletePackingItem: (id: string) => void;
+  replaceHotelsForTrip: (tripId: string, hotels: Hotel[]) => void;
+  replaceFoodForTrip: (tripId: string, food: FoodPick[]) => void;
+  replaceTransportForTrip: (tripId: string, transport: TransportOption[]) => void;
+  toggleHotelAdded: (id: string) => void;
+  toggleFoodAdded: (id: string) => void;
+  toggleTransportAdded: (id: string) => void;
 };
 
 const StoreContext = createContext<StoreContextType | null>(null);
@@ -122,6 +128,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const addPackingItem = (item: PackingItem) => setState(s => ({ ...s, packing: [...s.packing, item] }));
   const deletePackingItem = (id: string) => setState(s => ({ ...s, packing: s.packing.filter(p => p.id !== id) }));
 
+  const replaceHotelsForTrip = (tripId: string, hotels: Hotel[]) => setState(s => ({
+    ...s, hotels: [...s.hotels.filter(h => h.tripId !== tripId), ...hotels]
+  }));
+  const replaceFoodForTrip = (tripId: string, food: FoodPick[]) => setState(s => ({
+    ...s, food: [...s.food.filter(f => f.tripId !== tripId), ...food]
+  }));
+  const replaceTransportForTrip = (tripId: string, transport: TransportOption[]) => setState(s => ({
+    ...s, transport: [...s.transport.filter(t => t.tripId !== tripId), ...transport]
+  }));
+  const toggleHotelAdded = (id: string) => setState(s => ({
+    ...s, hotels: s.hotels.map(h => h.id === id ? { ...h, addedToTrip: !h.addedToTrip } : h)
+  }));
+  const toggleFoodAdded = (id: string) => setState(s => ({
+    ...s, food: s.food.map(f => f.id === id ? { ...f, addedToTrip: !f.addedToTrip } : f)
+  }));
+  const toggleTransportAdded = (id: string) => setState(s => ({
+    ...s, transport: s.transport.map(t => t.id === id ? { ...t, addedToTrip: !t.addedToTrip } : t)
+  }));
+
   return (
     <StoreContext.Provider value={{
       state,
@@ -136,6 +161,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       togglePackingItem,
       addPackingItem,
       deletePackingItem,
+      replaceHotelsForTrip,
+      replaceFoodForTrip,
+      replaceTransportForTrip,
+      toggleHotelAdded,
+      toggleFoodAdded,
+      toggleTransportAdded,
     }}>
       {children}
     </StoreContext.Provider>
