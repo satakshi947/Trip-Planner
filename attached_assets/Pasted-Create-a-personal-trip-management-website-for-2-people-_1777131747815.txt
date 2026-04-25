@@ -1,0 +1,78 @@
+Create a personal trip management website for 2 people with complete trip planning, expenditure tracking and live travel dashboard.
+
+I have a fixed budget of ₹20,000 for a trip from 1st to 8th, and I want the website to help me manage the whole trip.
+
+Include these features:
+
+1. Smart Expenditure Calculator Dashboard
+- Set total trip budget (example ₹20,000)
+- Daily expense tracker (date wise)
+- Enter each day’s spending:
+  hotel, food, transport, sightseeing, shopping
+- Show:
+  • money spent today
+  • total spent till now
+  • money remaining
+  • daily budget left
+- Graphs/charts for spending analysis
+- Alert if overspending
+- Planned vs actual expense comparison
+
+Example:
+Day 1 spent ₹2300 → Remaining ₹17,700
+Day 2 spent ₹1800 → Remaining auto updated
+
+2. Date Wise Trip Planner (1st–8th)
+- Full day-by-day itinerary
+- Each date should show:
+  • places to visit
+  • timings
+  • activities
+  • expected expense that day
+- Editable travel planner calendar
+
+3. Hotels Availability Section
+- Show available hotels at destination
+- Budget, mid-range and premium stays
+- Price per night + total stay cost
+- Compare hotels and add selected hotel to trip budget
+
+4. Transport Planner
+- Show travel options:
+  bus, train, flight, taxi
+- Fare comparison
+- Local transport suggestions
+- Add transport cost to total budget automatically
+
+5. Food Planner
+- Daily food budget estimator
+- Restaurant/local food recommendations
+- Food expenses added into expenditure tracker
+
+6. Explore Planner
+- Places to visit day-wise
+- Nearby attractions
+- Hidden gems
+- Complete route planning for sightseeing
+
+7. Travel Dashboard Summary
+Show in one dashboard:
+- Total Budget ₹20,000
+- Total Spent
+- Remaining Money
+- Hotel Costs
+- Food Costs
+- Transport Costs
+- Exploring Costs
+- Upcoming plans
+- Daily expense breakdown
+
+8. Bonus Features
+- Expense split for 2 people
+- Trip journal
+- Packing checklist
+- Weather
+- Save multiple trips
+- Personal travel assistant style interface
+
+Design it like a personal travel control center/dashboard, not a booking website. Modern, interactive, mobile-friendly and practical for managing a real trip.

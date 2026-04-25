@@ -25,3 +25,7 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - `pnpm --filter @workspace/api-server run dev` — run API server locally
 
 See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details.
+
+## Artifacts
+
+- **trip-control-center** (`artifacts/trip-control-center`, `/`) — personal trip management dashboard for 2 travellers. Frontend-only React + Vite app, persists everything in localStorage under `trip-control-center:v1`. Pages: Dashboard, Budget, Planner, Hotels, Transport, Food, Explore, Journal, Packing, Trips, Settings. Weather via Open-Meteo (no API key). Default seeded trip: Goa, 1st–8th of current month, ₹20,000 budget.
