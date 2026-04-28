@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
-import { Home, IndianRupee, Map, Bed, Plane, Utensils, Compass, BookOpen, Briefcase, PlaneTakeoff, Settings } from "lucide-react";
+import { Home, IndianRupee, Map, Bed, Plane, Utensils, Compass, Briefcase, PlaneTakeoff, Settings } from "lucide-react";
 import { useTrip } from "@/lib/store";
 
 const navItems = [
@@ -11,7 +11,6 @@ const navItems = [
   { href: "/transport", label: "Transport", icon: Plane },
   { href: "/food", label: "Food", icon: Utensils },
   { href: "/explore", label: "Explore", icon: Compass },
-  { href: "/journal", label: "Journal", icon: BookOpen },
   { href: "/packing", label: "Packing", icon: Briefcase },
   { href: "/trips", label: "Trips", icon: PlaneTakeoff },
   { href: "/settings", label: "Settings", icon: Settings },

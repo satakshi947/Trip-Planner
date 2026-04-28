@@ -89,6 +89,9 @@ type StoreContextType = {
   removePlaceFromDay: (tripId: string, date: string, placeId: string) => void;
   setDayNotes: (tripId: string, date: string, notes: string) => void;
   addPackingItems: (items: PackingItem[]) => void;
+  replaceExploreForTrip: (tripId: string, items: ExplorePoi[]) => void;
+  addExplorePoi: (poi: ExplorePoi) => void;
+  deleteExplorePoi: (id: string) => void;
 };
 
 const StoreContext = createContext<StoreContextType | null>(null);
@@ -208,6 +211,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   });
 
+  const replaceExploreForTrip = (tripId: string, items: ExplorePoi[]) => setState(s => ({
+    ...s, explore: [...s.explore.filter(e => e.tripId !== tripId), ...items]
+  }));
+  const addExplorePoi = (poi: ExplorePoi) => setState(s => ({ ...s, explore: [...s.explore, poi] }));
+  const deleteExplorePoi = (id: string) => setState(s => ({ ...s, explore: s.explore.filter(e => e.id !== id) }));
+
   const addPackingItems = (items: PackingItem[]) => setState(s => {
     const seen = new Set(s.packing.filter(p => items[0] && p.tripId === items[0].tripId).map(p => p.label.toLowerCase().trim()));
     const fresh = items.filter(it => {
@@ -244,6 +253,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       removePlaceFromDay,
       setDayNotes,
       addPackingItems,
+      replaceExploreForTrip,
+      addExplorePoi,
+      deleteExplorePoi,
     }}>
       {children}
     </StoreContext.Provider>

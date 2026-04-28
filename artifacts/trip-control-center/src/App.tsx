@@ -13,7 +13,6 @@ import Hotels from "@/pages/hotels";
 import Transport from "@/pages/transport";
 import Food from "@/pages/food";
 import Explore from "@/pages/explore";
-import Journal from "@/pages/journal";
 import Packing from "@/pages/packing";
 import Trips from "@/pages/trips";
 import Settings from "@/pages/settings";
@@ -31,7 +30,6 @@ function Router() {
         <Route path="/transport" component={Transport} />
         <Route path="/food" component={Food} />
         <Route path="/explore" component={Explore} />
-        <Route path="/journal" component={Journal} />
         <Route path="/packing" component={Packing} />
         <Route path="/trips" component={Trips} />
         <Route path="/settings" component={Settings} />

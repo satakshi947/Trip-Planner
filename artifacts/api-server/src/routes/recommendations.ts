@@ -3,7 +3,7 @@ import { ai } from "@workspace/integrations-gemini-ai";
 
 const router: IRouter = Router();
 
-type RecKind = "hotels" | "food" | "transport" | "plan" | "packing";
+type RecKind = "hotels" | "food" | "transport" | "plan" | "packing" | "explore";
 
 const KIND_INSTRUCTIONS: Record<RecKind, string> = {
   hotels: `Return 6 hotels at the destination across budget tiers. JSON shape:
@@ -31,6 +31,14 @@ Suggest real, well-known places at the destination.`,
 Categories should be one of: clothing, toiletries, documents, electronics, health, accessories, weather-gear.
 Include weather-appropriate and activity-appropriate items based on the destination (e.g. swimwear for beaches, warm jackets for hill stations, raincoat for monsoon spots, snow gear for snowy places, sun hat / sunscreen for hot places).
 Always include passport/ID, phone charger, basic medicines, toothbrush.`,
+
+  explore: `Return 12-15 famous places, attractions, and things to do at the destination. JSON shape:
+{ "items": [ { "name": string, "category": "must-see" | "nearby" | "hidden-gem", "notes": string } ] }
+"must-see" = the most famous landmarks tourists visit.
+"nearby" = popular spots a short trip from the destination.
+"hidden-gem" = lesser-known but loved local spots.
+Use real, well-known places at or around the destination. Notes should be a 1-line description (what it is, why visit).
+Provide a good mix: at least 6 must-see, 3-4 nearby, 3-4 hidden-gem.`,
 };
 
 router.post("/recommendations", async (req: Request, res: Response) => {
