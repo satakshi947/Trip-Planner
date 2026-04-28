@@ -93,6 +93,11 @@ export function transportItemLink(item: {
   provider?: string;
   trainNumber?: string;
 }): string | null {
+  const isLocal = item.from === item.to;
+  if (isLocal && item.provider) {
+    const q = `${item.provider} ${cityOnly(item.to)}`;
+    return `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+  }
   if (item.mode === "train" && item.trainNumber) {
     return trainNumberLink(item.trainNumber, item.provider);
   }

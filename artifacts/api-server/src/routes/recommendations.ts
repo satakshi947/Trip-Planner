@@ -4,15 +4,16 @@ import { ai } from "@workspace/integrations-gemini-ai";
 const router: IRouter = Router();
 
 type RecKind = "hotels" | "food" | "transport" | "plan" | "packing" | "explore";
-type TransportSubMode = "train" | "bus" | "flight" | "taxi" | "any";
+type TransportSubMode = "train" | "bus" | "flight" | "taxi" | "local" | "any";
 
 const KIND_INSTRUCTIONS: Record<RecKind, string> = {
-  hotels: `Return 6 REAL, well-known hotels actually located in the destination across budget tiers. JSON shape:
+  hotels: `Return 12 REAL, well-known hotels actually located in the destination across budget tiers. JSON shape:
 { "items": [ { "name": string, "tier": "budget" | "mid" | "premium", "pricePerNight": number, "amenities": string[], "rating": number, "area": string } ] }
-Use real hotels travellers can actually find on MakeMyTrip / Booking.com / Goibibo (e.g. Treebo, OYO Townhouse, Lemon Tree, ITC, Taj, Marriott, The Fern, well-known local boutique stays).
-Provide 2 budget (₹1500-3500), 2 mid (₹3500-7000), 2 premium (₹7000-20000). Use realistic per-night prices in the requested currency.
-"area" must be a real neighborhood/locality at the destination (e.g. for Goa: "Calangute", "Anjuna", "Panjim").
-Rating between 3.8 and 4.7. Amenities should match the tier (Wi-Fi, breakfast, pool, AC, parking, spa, beach access).`,
+Use real hotels travellers can actually find on MakeMyTrip / Booking.com / Goibibo (e.g. Treebo, OYO Townhouse, Lemon Tree, ITC, Taj, Marriott, The Fern, Ginger, FabHotel, well-known local boutique stays and homestays).
+Provide EXACTLY 4 budget (₹800-3500), 4 mid (₹3500-7000), 4 premium (₹7000-25000). Use realistic per-night prices in the requested currency. Vary prices within each tier so the user has real choices.
+"area" must be a real neighborhood/locality at the destination (e.g. for Goa: "Calangute", "Anjuna", "Panjim", "Baga", "Palolem", "Candolim").
+Spread hotels across DIFFERENT areas of the destination — do not put them all in one neighborhood.
+Rating between 3.8 and 4.8. Amenities should match the tier (Wi-Fi, breakfast, pool, AC, parking, spa, beach access, gym, restaurant).`,
 
   food: `Return 8 REAL, recognizable restaurants and famous local dishes at the destination. JSON shape:
 { "items": [ { "name": string, "type": string, "estCost": number, "area": string, "notes": string } ] }
@@ -81,7 +82,15 @@ router.post("/recommendations", async (req: Request, res: Response) => {
         train: `IMPORTANT: ALL 6 items MUST be mode: "train". Provide 6 real, currently-running IRCTC trains from ${origin || "the nearest major Indian metro"} to a railway station near ${dest}. Include train number + name in "provider", train number alone in "trainNumber", a typical "travelClass" (Sleeper / 3A / 2A) and matching fare. Departure and arrival in 24h time.`,
         bus: `IMPORTANT: ALL 6 items MUST be mode: "bus". Provide 6 real bus operators that run from ${origin || "a major nearby city"} to ${dest} (the kind that show up on RedBus / MakeMyTrip Bus). Include operator + bus type in "provider" (e.g. "VRL Travels Volvo Multi-Axle AC Sleeper", "Paulo Travels AC Seater"). Departure/arrival in 24h time.`,
         flight: `IMPORTANT: ALL 6 items MUST be mode: "flight". Provide 6 realistic flight options from ${origin || "a major Indian metro"} to the airport nearest ${dest}. Include airline in "provider" (IndiGo, Air India, Vistara, SpiceJet, Akasa) and a sample flight number in "notes" (e.g. "6E-2453"). Departure/arrival in 24h time.`,
-        taxi: `IMPORTANT: ALL 6 items MUST be mode: "taxi" or "taxi"-like (cab/self-drive). Provide options from ${origin || "the nearest major hub"} to ${dest} via Ola Outstation / Uber Intercity / Savaari / Zoomcar self-drive. Use realistic distance-based fares.`,
+        taxi: `IMPORTANT: ALL 6 items MUST be mode: "taxi". Provide 6 INTERCITY taxi/cab options from ${origin || "the nearest major hub"} to ${dest} via Ola Outstation / Uber Intercity / Savaari / Zoomcar self-drive / local outstation taxi unions. provider should include service + car type (e.g. "Savaari Sedan (Dzire/Etios)", "Zoomcar Self-Drive Hatchback"). Use realistic distance-based fares for the full route. departureTime/arrivalTime can be flexible / "On demand".`,
+        local: `IMPORTANT: ALL 6 items MUST be mode: "taxi" representing LOCAL transport options AT ${dest} (NOT intercity travel). from = "${dest}" and to = "${dest}". Provide 6 different real local transport choices a tourist can use to get around ${dest}, such as:
+- App cabs available locally (Ola, Uber — note availability honestly; some destinations like Goa have limited Ola/Uber)
+- Local taxi services / unions (e.g. for Goa: "GoaMiles app", "Goa Tourism Taxi"; for Bangalore: "Namma Yatri")
+- Auto-rickshaw / tuk-tuk if applicable
+- Two-wheeler rentals (e.g. Royal Brothers, Wicked Ride, local scooter rentals — typical for Goa, Hampi, Pondicherry)
+- Self-drive car rentals (Zoomcar, Revv) at the destination
+- Local bus / metro / rapid transit (e.g. Mumbai Local, Delhi Metro, Kadamba bus in Goa)
+provider must be the actual service/company name. fare is a typical starting fare or per-day rate in the requested currency (e.g. scooter rental ₹400-700/day, GoaMiles short ride ₹150-400, full-day cab ₹2000-4000). Put unit in notes (e.g. "per day", "per 10km", "starting fare"). duration can be "On demand" or rental period like "24 hours". Skip departureTime/arrivalTime (use "").`,
       };
       extra = "\n\n" + subInstr[subMode];
     }

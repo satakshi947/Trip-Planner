@@ -1,13 +1,13 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTrip } from "@/lib/store";
 import { fetchRecommendations } from "@/lib/recommendations";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { MapPin, Star, Wifi, Coffee, Waves, RefreshCw, Loader2, ExternalLink } from "lucide-react";
+import { Star, Wifi, Coffee, Waves, RefreshCw, Loader2, ExternalLink, MapPin, ArrowDownAZ } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
-import type { Hotel } from "@/lib/types";
+import type { Hotel, HotelTier } from "@/lib/types";
 import { hotelMmtLink, hotelGoogleLink } from "@/lib/bookingLinks";
 
 function ddmmyyyy(iso: string): string {
@@ -18,16 +18,43 @@ function ddmmyyyy(iso: string): string {
   }
 }
 
+type TierFilter = HotelTier | "all";
+type SortKey = "price-asc" | "price-desc" | "rating";
+
+const TIERS: { key: TierFilter; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "budget", label: "Budget" },
+  { key: "mid", label: "Mid" },
+  { key: "premium", label: "Premium" },
+];
+
 export default function Hotels() {
   const { state, activeTrip, replaceHotelsForTrip, toggleHotelAdded, addExpense } = useTrip();
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
+  const [tierFilter, setTierFilter] = useState<TierFilter>("all");
+  const [sort, setSort] = useState<SortKey>("price-asc");
 
   if (!activeTrip) return <div>No active trip</div>;
 
   const tripHotels = state.hotels.filter(h => h.tripId === activeTrip.id);
   const nights = Math.max(1, differenceInCalendarDays(new Date(activeTrip.endDate), new Date(activeTrip.startDate)));
   const mmtListing = hotelMmtLink(activeTrip.destination, ddmmyyyy(activeTrip.startDate), ddmmyyyy(activeTrip.endDate));
+
+  const counts = useMemo(() => ({
+    all: tripHotels.length,
+    budget: tripHotels.filter(h => h.tier === "budget").length,
+    mid: tripHotels.filter(h => h.tier === "mid").length,
+    premium: tripHotels.filter(h => h.tier === "premium").length,
+  }), [tripHotels]);
+
+  const visibleHotels = useMemo(() => {
+    let list = tierFilter === "all" ? [...tripHotels] : tripHotels.filter(h => h.tier === tierFilter);
+    if (sort === "price-asc") list.sort((a, b) => a.pricePerNight - b.pricePerNight);
+    else if (sort === "price-desc") list.sort((a, b) => b.pricePerNight - a.pricePerNight);
+    else if (sort === "rating") list.sort((a, b) => b.rating - a.rating);
+    return list;
+  }, [tripHotels, tierFilter, sort]);
 
   const refresh = async () => {
     setLoading(true);
@@ -44,7 +71,7 @@ export default function Hotels() {
         addedToTrip: false,
       }));
       replaceHotelsForTrip(activeTrip.id, hotels);
-      toast({ title: "Updated", description: `Loaded hotels for ${activeTrip.destination}.` });
+      toast({ title: "Updated", description: `Loaded ${hotels.length} hotels for ${activeTrip.destination}.` });
     } catch (err) {
       toast({ title: "Couldn't fetch hotels", description: String(err instanceof Error ? err.message : err), variant: "destructive" });
     } finally {
@@ -73,11 +100,11 @@ export default function Hotels() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold">Hotels</h1>
-          <p className="text-muted-foreground text-sm">Places to stay in {activeTrip.destination}</p>
+          <p className="text-muted-foreground text-sm">Stays in {activeTrip.destination} · {nights} night{nights > 1 ? "s" : ""}</p>
         </div>
         <Button onClick={refresh} disabled={loading} variant="default" size="sm">
           {loading ? <Loader2 className="animate-spin" size={16} /> : <RefreshCw size={16} />}
@@ -96,8 +123,48 @@ export default function Hotels() {
         </Card>
       </a>
 
+      {tripHotels.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            {TIERS.map(t => {
+              const active = tierFilter === t.key;
+              const count = counts[t.key];
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setTierFilter(t.key)}
+                  className={`text-xs px-3 py-1.5 rounded-full border font-medium transition-colors ${
+                    active
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-background text-muted-foreground border-border hover:bg-accent"
+                  }`}
+                >
+                  {t.label} <span className={active ? "opacity-90" : "opacity-60"}>({count})</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-2 text-xs">
+            <ArrowDownAZ size={14} className="text-muted-foreground" />
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as SortKey)}
+              className="bg-background border border-border rounded-md px-2 py-1 text-xs"
+            >
+              <option value="price-asc">Price: Low to High</option>
+              <option value="price-desc">Price: High to Low</option>
+              <option value="rating">Top Rated</option>
+            </select>
+            <span className="text-muted-foreground ml-auto">
+              {visibleHotels.length} {visibleHotels.length === 1 ? "hotel" : "hotels"}
+            </span>
+          </div>
+        </div>
+      )}
+
       <div className="space-y-3">
-        {tripHotels.map(hotel => (
+        {visibleHotels.map(hotel => (
           <Card key={hotel.id}>
             <CardContent className="p-4">
               <div className="flex items-start justify-between gap-3 flex-wrap">
@@ -108,7 +175,7 @@ export default function Hotels() {
                       {hotel.tier}
                     </Badge>
                   </div>
-                  <div className="flex items-center gap-3 text-xs text-muted-foreground mb-2">
+                  <div className="flex items-center gap-3 text-xs mb-2">
                     <span className="flex items-center gap-1 text-yellow-600">
                       <Star size={12} fill="currentColor" />
                       <span className="font-medium">{hotel.rating.toFixed(1)}</span>
@@ -156,6 +223,12 @@ export default function Hotels() {
         {tripHotels.length === 0 && (
           <div className="text-center py-12 text-muted-foreground text-sm">
             No hotels yet. Tap "Find hotels" to load options for {activeTrip.destination}.
+          </div>
+        )}
+        {tripHotels.length > 0 && visibleHotels.length === 0 && (
+          <div className="text-center py-12 text-muted-foreground text-sm flex flex-col items-center gap-2">
+            <MapPin size={28} className="opacity-40" />
+            No {tierFilter} hotels in this batch. Try another filter or refresh.
           </div>
         )}
       </div>

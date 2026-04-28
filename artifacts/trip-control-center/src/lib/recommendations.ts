@@ -31,7 +31,7 @@ export type TransportItem = {
   travelClass?: string;
 };
 
-export type TransportSubMode = "train" | "bus" | "flight" | "taxi" | "any";
+export type TransportSubMode = "train" | "bus" | "flight" | "taxi" | "local" | "any";
 
 export type PlanItem = {
   name: string;

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTrip } from "@/lib/store";
 import { fetchRecommendations, type TransportSubMode } from "@/lib/recommendations";
 import { Card, CardContent } from "@/components/ui/card";
-import { Plane, Bus, Train, Car, RefreshCw, Loader2, ExternalLink } from "lucide-react";
+import { Plane, Bus, Train, Car, MapPin, RefreshCw, Loader2, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,7 +15,8 @@ const SUB_MODES: { key: TransportSubMode; label: string; Icon: typeof Train }[] 
   { key: "train", label: "Train", Icon: Train },
   { key: "bus", label: "Bus", Icon: Bus },
   { key: "flight", label: "Flight", Icon: Plane },
-  { key: "taxi", label: "Taxi/Cab", Icon: Car },
+  { key: "taxi", label: "Cab", Icon: Car },
+  { key: "local", label: "Local", Icon: MapPin },
 ];
 
 export default function Transport() {
@@ -69,8 +70,10 @@ export default function Transport() {
   };
 
   const handleToggle = (t: TransportOption) => {
+    const isLocal = t.from === t.to;
     if (!t.addedToTrip) {
-      const total = t.fare * 2;
+      const total = isLocal ? t.fare : t.fare * 2;
+      const noteSuffix = isLocal ? `(${t.provider || "local"})` : "(for 2)";
       addExpense({
         id: `exp-transport-${t.id}`,
         tripId: activeTrip.id,
@@ -78,12 +81,12 @@ export default function Transport() {
         category: "transport",
         amount: total,
         paidBy: activeTrip.travellers[0],
-        splitEqually: true,
-        note: `${t.mode}: ${t.from} → ${t.to} (for 2)`,
+        splitEqually: !isLocal,
+        note: isLocal ? `local: ${t.provider || t.mode} ${noteSuffix}` : `${t.mode}: ${t.from} → ${t.to} ${noteSuffix}`,
       });
       toast({ title: "Added to trip", description: `${activeTrip.currency}${total} added to budget.` });
     } else {
-      toast({ title: "Removed", description: `${t.from} → ${t.to} removed from trip.` });
+      toast({ title: "Removed", description: isLocal ? `${t.provider || t.mode} removed from trip.` : `${t.from} → ${t.to} removed from trip.` });
     }
     toggleTransportAdded(t.id);
   };
@@ -103,7 +106,7 @@ export default function Transport() {
         <CardContent className="p-4 space-y-4">
           <div className="space-y-2">
             <Label>Mode</Label>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-5 gap-2">
               {SUB_MODES.map(({ key, label, Icon }) => {
                 const active = subMode === key;
                 return (
@@ -125,10 +128,17 @@ export default function Transport() {
             </div>
           </div>
           <div className="flex flex-col sm:flex-row gap-3 items-end">
-            <div className="space-y-2 flex-1 w-full">
-              <Label htmlFor="fromCity">Travelling from</Label>
-              <Input id="fromCity" value={fromCity} onChange={(e) => setFromCity(e.target.value)} placeholder="e.g. Mumbai, Delhi, Bangalore" />
-            </div>
+            {subMode !== "local" && (
+              <div className="space-y-2 flex-1 w-full">
+                <Label htmlFor="fromCity">Travelling from</Label>
+                <Input id="fromCity" value={fromCity} onChange={(e) => setFromCity(e.target.value)} placeholder="e.g. Mumbai, Delhi, Bangalore" />
+              </div>
+            )}
+            {subMode === "local" && (
+              <div className="space-y-1 flex-1 w-full text-xs text-muted-foreground">
+                Getting around <span className="font-semibold text-foreground">{activeTrip.destination}</span> — apps, rentals, local cabs.
+              </div>
+            )}
             <Button onClick={refresh} disabled={loading} className="w-full sm:w-auto">
               {loading ? <Loader2 className="animate-spin" size={16} /> : <RefreshCw size={16} />}
               <span className="ml-2">{tripTransport.length === 0 ? "Find options" : "Refresh"}</span>
@@ -173,12 +183,14 @@ export default function Transport() {
                           )}
                         </div>
                         <div className="text-xs text-muted-foreground mt-0.5">
-                          {t.from} → {t.to}
+                          {t.from && t.to && t.from !== t.to ? `${t.from} → ${t.to}` : `Around ${t.to || activeTrip.destination}`}
                         </div>
                       </div>
                       <div className="text-right">
                         <div className="text-lg font-bold leading-none">{activeTrip.currency}{t.fare}</div>
-                        <div className="text-[10px] text-muted-foreground mt-1">per person</div>
+                        <div className="text-[10px] text-muted-foreground mt-1">
+                          {t.from && t.to && t.from !== t.to ? "per person" : "starting"}
+                        </div>
                       </div>
                     </div>
 
