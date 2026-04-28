@@ -1,50 +1,132 @@
 import { useTrip } from "@/lib/store";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { format, isToday, isFuture, parseISO } from "date-fns";
-import { MapPin, Sun, Cloud, CloudRain, Clock, PlaneTakeoff, Navigation } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Link } from "wouter";
+import { format, parseISO, differenceInCalendarDays } from "date-fns";
+import {
+  MapPin, Sun, Cloud, CloudRain, CloudDrizzle, CloudSnow, CloudFog,
+  CloudLightning, CloudSun, Navigation, Bed, Compass, Briefcase,
+  Utensils, Plane, ArrowRight, Sparkles
+} from "lucide-react";
 import { useEffect, useState } from "react";
 
+type WeatherInfo = {
+  temp: number;
+  feelsLike?: number;
+  desc: string;
+  code: number;
+  windKph: number;
+  high?: number;
+  low?: number;
+};
+
+function weatherFromCode(code: number): { desc: string; Icon: typeof Sun } {
+  if (code === 0) return { desc: "Clear sky", Icon: Sun };
+  if (code === 1) return { desc: "Mostly clear", Icon: Sun };
+  if (code === 2) return { desc: "Partly cloudy", Icon: CloudSun };
+  if (code === 3) return { desc: "Overcast", Icon: Cloud };
+  if (code === 45 || code === 48) return { desc: "Foggy", Icon: CloudFog };
+  if ([51, 53, 55, 56, 57].includes(code)) return { desc: "Drizzle", Icon: CloudDrizzle };
+  if ([61, 63, 65, 80, 81, 82].includes(code)) return { desc: "Rainy", Icon: CloudRain };
+  if ([66, 67].includes(code)) return { desc: "Freezing rain", Icon: CloudRain };
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return { desc: "Snow", Icon: CloudSnow };
+  if ([95, 96, 99].includes(code)) return { desc: "Thunderstorm", Icon: CloudLightning };
+  return { desc: "—", Icon: Sun };
+}
+
 function WeatherWidget({ destination }: { destination: string }) {
-  const [weather, setWeather] = useState<{ temp: number, desc: string } | null>(null);
+  const [weather, setWeather] = useState<WeatherInfo | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    async function fetchWeather() {
+    let cancelled = false;
+    async function geocode(q: string) {
+      const r = await fetch(
+        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1`
+      );
+      const data = await r.json();
+      return data?.results?.[0] ?? null;
+    }
+    async function load() {
+      setLoading(true);
+      setError(null);
       try {
-        const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(destination)}`);
-        const geoData = await geoRes.json();
-        if (geoData.results && geoData.results.length > 0) {
-          const { latitude, longitude } = geoData.results[0];
-          const weatherRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true`);
-          const weatherData = await weatherRes.json();
-          if (weatherData.current_weather) {
-            setWeather({
-              temp: Math.round(weatherData.current_weather.temperature),
-              desc: "Clear" // Open-Meteo provides weathercode which can be mapped, keeping simple
-            });
-          }
+        const tries: string[] = [];
+        const trimmed = destination.trim();
+        tries.push(trimmed);
+        const firstPart = trimmed.split(",")[0]?.trim();
+        if (firstPart && firstPart !== trimmed) tries.push(firstPart);
+        let hit: { latitude: number; longitude: number } | null = null;
+        for (const q of tries) {
+          if (cancelled) return;
+          const r = await geocode(q);
+          if (r) { hit = r; break; }
         }
+        if (!hit) {
+          if (!cancelled) { setError("Location not found"); setLoading(false); }
+          return;
+        }
+        const { latitude, longitude } = hit;
+        const wRes = await fetch(
+          `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}` +
+          `&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m` +
+          `&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`
+        );
+        const w = await wRes.json();
+        if (cancelled) return;
+        const code = w.current?.weather_code ?? 0;
+        const { desc } = weatherFromCode(code);
+        setWeather({
+          temp: Math.round(w.current?.temperature_2m ?? 0),
+          feelsLike: Math.round(w.current?.apparent_temperature ?? 0),
+          desc,
+          code,
+          windKph: Math.round(w.current?.wind_speed_10m ?? 0),
+          high: w.daily?.temperature_2m_max?.[0] != null ? Math.round(w.daily.temperature_2m_max[0]) : undefined,
+          low: w.daily?.temperature_2m_min?.[0] != null ? Math.round(w.daily.temperature_2m_min[0]) : undefined,
+        });
       } catch (err) {
-        console.error("Failed to fetch weather", err);
+        if (!cancelled) setError("Couldn't load weather");
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     }
-    fetchWeather();
+    load();
+    return () => { cancelled = true; };
   }, [destination]);
 
+  const Icon = weather ? weatherFromCode(weather.code).Icon : Sun;
+
   return (
-    <Card className="bg-primary text-primary-foreground border-none">
-      <CardContent className="p-6 flex items-center justify-between">
-        <div>
-          <div className="text-sm opacity-90 mb-1">Current Weather</div>
-          <div className="text-3xl font-bold flex items-center gap-2">
-            {weather ? `${weather.temp}°C` : "--°C"}
+    <Card className="bg-gradient-to-br from-primary to-primary/70 text-primary-foreground border-none overflow-hidden relative">
+      <CardContent className="p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-xs uppercase tracking-wide opacity-80 mb-1">Weather now</div>
+            <div className="text-4xl font-bold leading-none">
+              {loading ? "—" : weather ? `${weather.temp}°` : "—"}
+            </div>
+            <div className="text-sm opacity-90 mt-2 font-medium">
+              {loading ? "Loading…" : error ? error : weather?.desc ?? "—"}
+            </div>
+            <div className="text-xs opacity-80 mt-1 flex items-center gap-1">
+              <MapPin size={12} />
+              <span className="truncate">{destination}</span>
+            </div>
           </div>
-          <div className="text-sm opacity-90 mt-1 flex items-center gap-1">
-            <MapPin size={14} />
-            {destination}
-          </div>
+          <Icon size={56} className="opacity-90 shrink-0" />
         </div>
-        <Sun size={48} className="opacity-80" />
+        {weather && (weather.high != null || weather.feelsLike != null) && (
+          <div className="mt-4 pt-3 border-t border-white/20 flex items-center justify-between text-xs opacity-90">
+            {weather.feelsLike != null && <span>Feels {weather.feelsLike}°</span>}
+            {weather.high != null && weather.low != null && (
+              <span>H {weather.high}° · L {weather.low}°</span>
+            )}
+            <span>Wind {weather.windKph} km/h</span>
+          </div>
+        )}
       </CardContent>
     </Card>
   );
@@ -59,107 +141,194 @@ export default function Dashboard() {
         <Navigation size={48} className="text-muted-foreground" />
         <h2 className="text-2xl font-bold text-foreground">No active trip</h2>
         <p className="text-muted-foreground">Go to Trips to create or select a trip.</p>
+        <Link href="/trips">
+          <Button>Open Trips</Button>
+        </Link>
       </div>
     );
   }
 
   const tripExpenses = state.expenses.filter(e => e.tripId === activeTrip.id);
-  const totalSpent = tripExpenses.reduce((acc, curr) => acc + curr.amount, 0);
+  const totalSpent = tripExpenses.reduce((acc, c) => acc + c.amount, 0);
   const budgetProgress = activeTrip.totalBudget > 0 ? (totalSpent / activeTrip.totalBudget) * 100 : 0;
-  
-  const tripDayPlans = state.dayPlans.filter(dp => dp.tripId === activeTrip.id);
-  const todayPlan = tripDayPlans.find(dp => isToday(parseISO(dp.date)));
-  const upcomingPlans = tripDayPlans.filter(dp => isFuture(parseISO(dp.date))).sort((a, b) => a.date.localeCompare(b.date));
+  const budgetLeft = activeTrip.totalBudget - totalSpent;
 
-  // Determine current day of trip
-  const startDate = parseISO(activeTrip.startDate);
-  const diffTime = Math.abs(new Date().getTime() - startDate.getTime());
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
-  const totalDays = Math.ceil(Math.abs(parseISO(activeTrip.endDate).getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+  const start = parseISO(activeTrip.startDate);
+  const end = parseISO(activeTrip.endDate);
+  const today = new Date();
+  const totalDays = differenceInCalendarDays(end, start) + 1;
+  const daysUntilStart = differenceInCalendarDays(start, today);
+  const dayOfTrip = differenceInCalendarDays(today, start) + 1;
+
+  let phase: "upcoming" | "ongoing" | "ended" = "upcoming";
+  let phaseLabel = "";
+  let phaseSub = "";
+  if (daysUntilStart > 0) {
+    phase = "upcoming";
+    phaseLabel = daysUntilStart === 1 ? "Tomorrow!" : `In ${daysUntilStart} days`;
+    phaseSub = `Trip starts ${format(start, "MMM d")}`;
+  } else if (dayOfTrip > totalDays) {
+    phase = "ended";
+    phaseLabel = "Trip ended";
+    phaseSub = `${format(start, "MMM d")} – ${format(end, "MMM d")}`;
+  } else {
+    phase = "ongoing";
+    phaseLabel = `Day ${dayOfTrip} of ${totalDays}`;
+    phaseSub = `${format(start, "MMM d")} – ${format(end, "MMM d")}`;
+  }
+
+  const hour = today.getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+
+  const hotelsCount = state.hotels.filter(h => h.tripId === activeTrip.id).length;
+  const exploreCount = state.explore.filter(e => e.tripId === activeTrip.id).length;
+  const foodCount = state.food.filter(f => f.tripId === activeTrip.id).length;
+  const transportCount = state.transport.filter(t => t.tripId === activeTrip.id).length;
+  const packingTotal = state.packing.filter(p => p.tripId === activeTrip.id).length;
+  const packingDone = state.packing.filter(p => p.tripId === activeTrip.id && p.packed).length;
+  const packingPct = packingTotal > 0 ? Math.round((packingDone / packingTotal) * 100) : 0;
+
+  const stats = [
+    { label: "Hotels saved", value: hotelsCount, icon: Bed, href: "/hotels" },
+    { label: "Places to explore", value: exploreCount, icon: Compass, href: "/explore" },
+    { label: "Food picks", value: foodCount, icon: Utensils, href: "/food" },
+    { label: "Transport options", value: transportCount, icon: Plane, href: "/transport" },
+  ];
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-3xl font-bold text-foreground">Good morning, {activeTrip.travellers[0]}</h1>
-        <p className="text-muted-foreground">Day {Math.min(diffDays, totalDays)} of {totalDays} in {activeTrip.destination}</p>
-        {budgetProgress < 80 ? (
-          <p className="text-sm font-medium text-primary mt-2 flex items-center gap-1">
-            ✨ You're doing great on budget! Treat yourselves to dessert today.
-          </p>
-        ) : null}
-      </header>
+      {/* Hero */}
+      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary via-primary to-secondary text-primary-foreground p-6 md:p-8">
+        <div className="absolute -right-8 -top-8 w-40 h-40 rounded-full bg-white/10" />
+        <div className="absolute -right-16 -bottom-16 w-56 h-56 rounded-full bg-white/5" />
+        <div className="relative">
+          <div className="text-sm opacity-90 font-medium">{greeting}, {activeTrip.travellers[0]}</div>
+          <h1 className="text-2xl md:text-4xl font-bold mt-1 leading-tight">{activeTrip.destination}</h1>
+          <div className="flex flex-wrap items-center gap-2 mt-3 text-xs md:text-sm">
+            <span className="inline-flex items-center gap-1 bg-white/20 backdrop-blur-sm px-3 py-1 rounded-full font-medium">
+              <Sparkles size={12} /> {phaseLabel}
+            </span>
+            <span className="opacity-90">{phaseSub}</span>
+          </div>
+          <div className="mt-4 text-sm opacity-90">
+            with <span className="font-semibold">{activeTrip.travellers[1]}</span>
+          </div>
+        </div>
+      </section>
 
+      {/* Weather + Budget */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <WeatherWidget destination={activeTrip.destination} />
 
         <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="flex justify-between items-center">
-              <span>Budget</span>
-              <span className="text-sm font-normal text-muted-foreground">{budgetProgress.toFixed(0)}% used</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{activeTrip.currency}{totalSpent.toLocaleString()}</div>
-            <div className="text-xs text-muted-foreground mb-4">of {activeTrip.currency}{activeTrip.totalBudget.toLocaleString()}</div>
-            <Progress value={budgetProgress} className="h-2" />
+          <CardContent className="p-5">
+            <div className="flex items-start justify-between mb-3">
+              <div>
+                <div className="text-xs uppercase tracking-wide text-muted-foreground mb-1">Budget</div>
+                <div className="text-3xl font-bold">{activeTrip.currency}{totalSpent.toLocaleString()}</div>
+                <div className="text-xs text-muted-foreground mt-1">
+                  of {activeTrip.currency}{activeTrip.totalBudget.toLocaleString()} · {budgetProgress.toFixed(0)}% used
+                </div>
+              </div>
+              <Link href="/budget">
+                <Button size="sm" variant="ghost"><ArrowRight size={16} /></Button>
+              </Link>
+            </div>
+            <Progress value={Math.min(budgetProgress, 100)} className="h-2" />
+            <div className="mt-3 text-sm">
+              <span className={budgetLeft < 0 ? "text-destructive font-medium" : "text-primary font-medium"}>
+                {activeTrip.currency}{Math.abs(budgetLeft).toLocaleString()} {budgetLeft < 0 ? "over budget" : "remaining"}
+              </span>
+            </div>
           </CardContent>
         </Card>
       </div>
 
-      <div className="space-y-4">
-        <h2 className="text-xl font-semibold">Today's Plan</h2>
-        {todayPlan ? (
-          <div className="space-y-3">
-            {todayPlan.places.length > 0 ? todayPlan.places.map((place, idx) => (
-              <Card key={idx} className="bg-card">
-                <CardContent className="p-4 flex items-start gap-4">
-                  <div className="w-12 h-12 rounded-full bg-secondary/20 text-secondary flex items-center justify-center shrink-0">
-                    <Clock size={20} />
-                  </div>
-                  <div>
-                    <div className="font-semibold text-foreground">{place.time} - {place.name}</div>
-                    <div className="text-sm text-muted-foreground">{place.activity}</div>
-                  </div>
-                </CardContent>
-              </Card>
-            )) : (
-              <Card>
-                <CardContent className="p-6 text-center text-muted-foreground">
-                  No places planned for today. Take it easy!
-                </CardContent>
-              </Card>
-            )}
-          </div>
-        ) : (
-          <Card>
-            <CardContent className="p-6 text-center text-muted-foreground flex flex-col items-center">
-              <PlaneTakeoff size={32} className="mb-2 opacity-50" />
-              No itinerary for today. Let the adventure unfold!
-            </CardContent>
-          </Card>
-        )}
-      </div>
-      
-      {upcomingPlans.length > 0 && (
-        <div className="space-y-4">
-          <h2 className="text-xl font-semibold">Upcoming</h2>
-          <div className="flex gap-4 overflow-x-auto pb-4 snap-x">
-            {upcomingPlans.slice(0, 3).map((plan, idx) => (
-              <Card key={idx} className="min-w-[250px] shrink-0 snap-start">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-sm">{format(parseISO(plan.date), "EEEE, MMM d")}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm text-muted-foreground line-clamp-2">
-                    {plan.places.length > 0 ? plan.places.map(p => p.name).join(", ") : "No set plans"}
-                  </p>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+      {/* Trip at a glance */}
+      <section>
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-lg font-semibold">Trip at a glance</h2>
         </div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {stats.map(({ label, value, icon: Icon, href }) => (
+            <Link key={label} href={href}>
+              <Card className="hover:bg-accent/50 transition-colors cursor-pointer h-full">
+                <CardContent className="p-4">
+                  <div className="flex items-start justify-between">
+                    <div className="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center">
+                      <Icon size={16} />
+                    </div>
+                    <div className="text-2xl font-bold leading-none">{value}</div>
+                  </div>
+                  <div className="text-xs text-muted-foreground mt-3">{label}</div>
+                </CardContent>
+              </Card>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* Packing progress */}
+      {packingTotal > 0 && (
+        <Card>
+          <CardContent className="p-5">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-secondary/15 text-secondary flex items-center justify-center">
+                  <Briefcase size={18} />
+                </div>
+                <div>
+                  <div className="font-semibold">Packing</div>
+                  <div className="text-xs text-muted-foreground">{packingDone} of {packingTotal} packed</div>
+                </div>
+              </div>
+              <Link href="/packing">
+                <Button size="sm" variant="outline">Open</Button>
+              </Link>
+            </div>
+            <Progress value={packingPct} className="h-2" />
+          </CardContent>
+        </Card>
       )}
+
+      {/* Quick actions */}
+      <section>
+        <h2 className="text-lg font-semibold mb-3">Quick actions</h2>
+        <div className="grid grid-cols-2 gap-3">
+          <Link href="/budget">
+            <Button variant="outline" className="w-full justify-start h-auto py-3">
+              <div className="text-left">
+                <div className="font-semibold text-sm">Add expense</div>
+                <div className="text-xs text-muted-foreground">Log spending</div>
+              </div>
+            </Button>
+          </Link>
+          <Link href="/planner">
+            <Button variant="outline" className="w-full justify-start h-auto py-3">
+              <div className="text-left">
+                <div className="font-semibold text-sm">Plan a day</div>
+                <div className="text-xs text-muted-foreground">Add tasks & places</div>
+              </div>
+            </Button>
+          </Link>
+          <Link href="/explore">
+            <Button variant="outline" className="w-full justify-start h-auto py-3">
+              <div className="text-left">
+                <div className="font-semibold text-sm">Explore</div>
+                <div className="text-xs text-muted-foreground">Famous places</div>
+              </div>
+            </Button>
+          </Link>
+          <Link href="/packing">
+            <Button variant="outline" className="w-full justify-start h-auto py-3">
+              <div className="text-left">
+                <div className="font-semibold text-sm">Packing list</div>
+                <div className="text-xs text-muted-foreground">{packingTotal === 0 ? "Start a list" : `${packingPct}% done`}</div>
+              </div>
+            </Button>
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }
