@@ -67,6 +67,11 @@ export type TransportOption = {
   duration: string;
   notes: string;
   addedToTrip: boolean;
+  provider?: string;
+  departureTime?: string;
+  arrivalTime?: string;
+  trainNumber?: string;
+  travelClass?: string;
 };
 
 export type FoodPick = {
@@ -77,6 +82,7 @@ export type FoodPick = {
   estCost: number;
   notes: string;
   addedToTrip: boolean;
+  area?: string;
 };
 
 export type ExploreCategory = 'must-see' | 'nearby' | 'hidden-gem';

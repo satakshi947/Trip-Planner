@@ -24,7 +24,14 @@ export type TransportItem = {
   fare: number;
   duration: string;
   notes: string;
+  provider?: string;
+  departureTime?: string;
+  arrivalTime?: string;
+  trainNumber?: string;
+  travelClass?: string;
 };
+
+export type TransportSubMode = "train" | "bus" | "flight" | "taxi" | "any";
 
 export type PlanItem = {
   name: string;
@@ -59,12 +66,13 @@ export async function fetchRecommendations<K extends RecKind>(
   destination: string,
   currency: string,
   fromCity?: string,
+  subMode?: TransportSubMode,
 ): Promise<ItemMap[K][]> {
   const base = import.meta.env.BASE_URL.replace(/\/$/, "");
   const res = await fetch(`${base}/api/recommendations`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ kind, destination, currency, fromCity }),
+    body: JSON.stringify({ kind, destination, currency, fromCity, subMode }),
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");

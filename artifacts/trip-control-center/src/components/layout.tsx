@@ -58,7 +58,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <PlaneTakeoff size={18} />
           </div>
           <div className="min-w-0">
-            <h2 className="font-semibold text-sidebar-foreground text-sm">Control Center</h2>
+            <h2 className="font-semibold text-sidebar-foreground text-sm">Our wander story</h2>
             <p className="text-xs text-muted-foreground truncate">{activeTrip?.name || "No active trip"}</p>
           </div>
         </div>
@@ -76,7 +76,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               <PlaneTakeoff size={16} />
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-semibold leading-tight truncate">Control Center</div>
+              <div className="text-sm font-semibold leading-tight truncate">Our wander story</div>
               <div className="text-[11px] text-muted-foreground truncate">{activeTrip?.name || "No active trip"}</div>
             </div>
           </div>

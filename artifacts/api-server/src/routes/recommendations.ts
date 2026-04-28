@@ -4,20 +4,33 @@ import { ai } from "@workspace/integrations-gemini-ai";
 const router: IRouter = Router();
 
 type RecKind = "hotels" | "food" | "transport" | "plan" | "packing" | "explore";
+type TransportSubMode = "train" | "bus" | "flight" | "taxi" | "any";
 
 const KIND_INSTRUCTIONS: Record<RecKind, string> = {
-  hotels: `Return 6 hotels at the destination across budget tiers. JSON shape:
+  hotels: `Return 6 REAL, well-known hotels actually located in the destination across budget tiers. JSON shape:
 { "items": [ { "name": string, "tier": "budget" | "mid" | "premium", "pricePerNight": number, "amenities": string[], "rating": number, "area": string } ] }
-Use realistic, well-known hotels actually located at the destination when possible.
-Prices in the requested currency, per night. Provide 2 budget, 2 mid, 2 premium.`,
+Use real hotels travellers can actually find on MakeMyTrip / Booking.com / Goibibo (e.g. Treebo, OYO Townhouse, Lemon Tree, ITC, Taj, Marriott, The Fern, well-known local boutique stays).
+Provide 2 budget (₹1500-3500), 2 mid (₹3500-7000), 2 premium (₹7000-20000). Use realistic per-night prices in the requested currency.
+"area" must be a real neighborhood/locality at the destination (e.g. for Goa: "Calangute", "Anjuna", "Panjim").
+Rating between 3.8 and 4.7. Amenities should match the tier (Wi-Fi, breakfast, pool, AC, parking, spa, beach access).`,
 
-  food: `Return 8 food / restaurant recommendations at the destination. JSON shape:
+  food: `Return 8 REAL, recognizable restaurants and famous local dishes at the destination. JSON shape:
 { "items": [ { "name": string, "type": string, "estCost": number, "area": string, "notes": string } ] }
-Use real, recognizable local restaurants or famous local dishes. Mix cheap eats and nicer spots. estCost is per person in the requested currency.`,
+Use restaurants travellers can actually find on Zomato / Swiggy / Google Maps (e.g. for Goa: "Britto's", "Gunpowder", "Vinayak Family Restaurant", "Mum's Kitchen", "Thalassa"; for Delhi: "Karim's", "Saravana Bhavan", "Indian Accent").
+"type" describes cuisine and vibe (e.g. "Goan seafood, beachside shack", "South Indian veg, no-frills").
+"area" must be a real locality at the destination.
+"estCost" is per person in the requested currency (typical meal cost). Mix cheap eats (₹150-400) and nicer spots (₹600-2000+).
+"notes" should mention 1-2 must-try dishes.`,
 
-  transport: `Return 6 transport options to reach the destination plus local transport tips. JSON shape:
-{ "items": [ { "mode": "bus" | "train" | "flight" | "taxi", "from": string, "to": string, "fare": number, "duration": string, "notes": string } ] }
-"from" should be a major nearby hub city (or major Indian metro if the destination is in India). Include at least one of each mode where realistic. Fares in the requested currency.`,
+  transport: `Return 6 REAL transport options. JSON shape:
+{ "items": [ { "mode": "bus" | "train" | "flight" | "taxi", "from": string, "to": string, "fare": number, "duration": string, "notes": string, "provider": string, "departureTime": string, "arrivalTime": string, "trainNumber": string, "travelClass": string } ] }
+Fields trainNumber and travelClass apply mainly to trains; provider applies to buses/flights/taxis. Use empty string "" if unknown.
+For TRAINS: use real IRCTC train numbers and names (e.g. "12618 Mangala Lakshadweep Express", "10103 Mandovi Express"). travelClass should be like "3A", "2A", "Sleeper", "CC". Departure/arrival in 24h "HH:MM".
+For BUSES: use real operators that show on RedBus / MakeMyTrip (e.g. "VRL Travels", "SRS Travels", "Orange Tours", "Kallada G4", "Paulo Travels Volvo Multi-Axle"). provider should include bus type (Volvo AC Sleeper, Non-AC Seater).
+For FLIGHTS: use real airlines (IndiGo, Air India, Vistara, SpiceJet, Akasa) and realistic flight numbers in notes (e.g. "6E-2453"). Set provider to airline name.
+"from" should be a major nearby hub city (or major Indian metro if destination is in India).
+"fare" is per person in requested currency. Train fares: Sleeper ₹400-900, 3A ₹900-1800, 2A ₹1500-2800. Bus: ₹500-1800. Flight: ₹3000-9000.
+"duration" like "12h 30m". "notes" can mention amenities (charging point, WiFi, blanket, meal) or stops.`,
 
   plan: `Return 5-6 suggested activities / places to visit for a single day at the destination. JSON shape:
 { "items": [ { "name": string, "time": string, "activity": string, "expectedExpense": number, "category": string } ] }
@@ -43,15 +56,16 @@ Provide a good mix: at least 6 must-see, 3-4 nearby, 3-4 hidden-gem.`,
 
 router.post("/recommendations", async (req: Request, res: Response) => {
   try {
-    const { kind, destination, currency, fromCity } = (req.body ?? {}) as {
+    const { kind, destination, currency, fromCity, subMode } = (req.body ?? {}) as {
       kind?: RecKind;
       destination?: string;
       currency?: string;
       fromCity?: string;
+      subMode?: TransportSubMode;
     };
 
     if (!kind || !KIND_INSTRUCTIONS[kind]) {
-      return res.status(400).json({ error: "Invalid 'kind'. Must be hotels | food | transport." });
+      return res.status(400).json({ error: "Invalid 'kind'." });
     }
     if (!destination || typeof destination !== "string" || !destination.trim()) {
       return res.status(400).json({ error: "'destination' is required." });
@@ -61,13 +75,24 @@ router.post("/recommendations", async (req: Request, res: Response) => {
     const dest = destination.trim();
     const origin = (fromCity ?? "").trim();
 
-    const prompt = `You are a knowledgeable travel assistant. The traveller is going to: ${dest}.
+    let extra = "";
+    if (kind === "transport" && subMode && subMode !== "any") {
+      const subInstr: Record<Exclude<TransportSubMode, "any">, string> = {
+        train: `IMPORTANT: ALL 6 items MUST be mode: "train". Provide 6 real, currently-running IRCTC trains from ${origin || "the nearest major Indian metro"} to a railway station near ${dest}. Include train number + name in "provider", train number alone in "trainNumber", a typical "travelClass" (Sleeper / 3A / 2A) and matching fare. Departure and arrival in 24h time.`,
+        bus: `IMPORTANT: ALL 6 items MUST be mode: "bus". Provide 6 real bus operators that run from ${origin || "a major nearby city"} to ${dest} (the kind that show up on RedBus / MakeMyTrip Bus). Include operator + bus type in "provider" (e.g. "VRL Travels Volvo Multi-Axle AC Sleeper", "Paulo Travels AC Seater"). Departure/arrival in 24h time.`,
+        flight: `IMPORTANT: ALL 6 items MUST be mode: "flight". Provide 6 realistic flight options from ${origin || "a major Indian metro"} to the airport nearest ${dest}. Include airline in "provider" (IndiGo, Air India, Vistara, SpiceJet, Akasa) and a sample flight number in "notes" (e.g. "6E-2453"). Departure/arrival in 24h time.`,
+        taxi: `IMPORTANT: ALL 6 items MUST be mode: "taxi" or "taxi"-like (cab/self-drive). Provide options from ${origin || "the nearest major hub"} to ${dest} via Ola Outstation / Uber Intercity / Savaari / Zoomcar self-drive. Use realistic distance-based fares.`,
+      };
+      extra = "\n\n" + subInstr[subMode];
+    }
+
+    const prompt = `You are a knowledgeable travel assistant who knows real-world Indian travel data (IRCTC trains, RedBus operators, Zomato restaurants, MakeMyTrip hotels). The traveller is going to: ${dest}.
 ${origin ? `Departure / nearest hub city: ${origin}.` : ""}
 Currency: ${cur}.
 
-${KIND_INSTRUCTIONS[kind]}
+${KIND_INSTRUCTIONS[kind]}${extra}
 
-Return ONLY valid JSON matching the shape above. Do not include any commentary, markdown fences, or extra fields. All numeric prices must be plain numbers (no currency symbols, no commas).`;
+Return ONLY valid JSON matching the shape above. Do not include any commentary, markdown fences, or extra fields. All numeric prices must be plain numbers (no currency symbols, no commas). Use empty string "" for unknown text fields, never null.`;
 
     const response = await ai.models.generateContent({
       model: "gemini-2.5-flash",
